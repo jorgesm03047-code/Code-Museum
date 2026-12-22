@@ -1,0 +1,23 @@
+# Rust / Cargo
+/target
+**/target
+/build
+crates/worker/build
+
+# Trunk / Frontend build output
+/dist
+crates/web/dist
+crates/web/public/graphics/code-museum-3d.js
+
+# Node / Wrangler
+/node_modules
+/.wrangler
+.dev.vars
+.env
+.env.local
+
+# OS / Editor
+.DS_Store
+*.swp
+.idea
+.vscode

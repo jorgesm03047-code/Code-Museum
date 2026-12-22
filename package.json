@@ -1,0 +1,24 @@
+{
+  "name": "code-museum",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:graphics": "esbuild graphics/index.js --bundle --format=esm --minify --outfile=crates/web/public/graphics/code-museum-3d.js",
+    "build:web": "npm run build:graphics && (cd crates/web && trunk build --release --dist ../../dist)",
+    "build:worker": "cd crates/worker && worker-build --release",
+    "build": "npm run build:web && npm run build:worker",
+    "dev:web": "npm run build:graphics && (cd crates/web && trunk serve --port 8080)",
+    "dev:worker": "wrangler dev",
+    "d1:migrate:local": "wrangler d1 migrations apply code-museum-db --local",
+    "d1:migrate:remote": "wrangler d1 migrations apply code-museum-db --remote",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "wrangler": "^4.177.0"
+  }
+}
