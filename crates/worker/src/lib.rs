@@ -484,6 +484,10 @@ fn with_security_headers(mut resp: Response, is_api: bool) -> Result<Response> {
         "Permissions-Policy",
         "camera=(), microphone=(), geolocation=()",
     )?;
+    headers.set(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'",
+    )?;
     if is_api {
         headers.set("Cache-Control", "no-store")?;
     }

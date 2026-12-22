@@ -74,6 +74,7 @@ export class MuseumScene {
     this.selectedId = null;
     this.currentRoom = 'main-hall';
     this.currentExhibits = [];
+    this.renderGeneration = 0;
 
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
@@ -163,6 +164,7 @@ export class MuseumScene {
 
   async setRoomData(roomId, exhibits, accentColor) {
     if (this.isDisposed) return;
+    const gen = ++this.renderGeneration;
     if (accentColor && accentColor !== this.accentHex) {
       this.accentHex = accentColor;
       this.sharedMaterials.gold.color.set(accentColor);
@@ -184,7 +186,7 @@ export class MuseumScene {
     const meta = ROOM_METADATA[this.currentRoom] || ROOM_METADATA['main-hall'];
     this.controls.setRoomDefaults(meta.overviewPos, meta.overviewTarget, layout.bounds);
 
-    await this._populateExhibits(layout.placements);
+    await this._populateExhibits(layout.placements, gen);
   }
 
   _buildArchitecture(roomId, bounds) {
@@ -390,15 +392,22 @@ export class MuseumScene {
     this.roomGroup.add(portal);
   }
 
-  async _populateExhibits(placements) {
+  async _populateExhibits(placements, gen) {
     const spotlightLimit = QUALITY_PRESETS[this.quality].spotlightLimit;
 
     for (let i = 0; i < placements.length; i++) {
-      if (this.isDisposed) return;
+      if (this.isDisposed || gen !== this.renderGeneration) return;
       const item = placements[i];
       const exhibit = item.exhibit;
       const project = exhibit.project;
-      const primaryTech = project.technologies?.[0];
+      const techs = project.technologies || [];
+      const primaryLang = (project.primary_language || '').toLowerCase();
+      const primaryTech =
+        (this.currentRoom === 'framework-hall'
+          ? techs.find((t) => t.category === 'framework')
+          : null) ||
+        techs.find((t) => t.name.toLowerCase() === primaryLang || t.slug === primaryLang) ||
+        techs[0];
       const logoPath = primaryTech?.logo_path || '/assets/logos/rust.svg';
       const accentHex = primaryTech?.accent_hex || this.accentHex;
       const pedStyle = PEDESTAL_STYLES[exhibit.pedestal_type] || PEDESTAL_STYLES.obsidian;
@@ -499,7 +508,7 @@ export class MuseumScene {
       group.add(logoAnchor);
 
       const logoObj = await buildOfficialLogoObject(logoPath, accentHex, this.quality);
-      if (this.isDisposed) return;
+      if (this.isDisposed || gen !== this.renderGeneration) return;
       if (item.isCenterpiece) {
         logoObj.scale.multiplyScalar(1.18);
       }
@@ -703,7 +712,7 @@ export class MuseumScene {
           const mats = Array.isArray(node.material) ? node.material : [node.material];
           for (const mat of mats) {
             if (!Object.values(this.sharedMaterials).includes(mat)) {
-              if (mat.map) mat.map.dispose();
+              if (mat.map && !mat.map.userData?.cached) mat.map.dispose();
               mat.dispose();
             }
           }

@@ -777,7 +777,22 @@ async fn hydrate_projects(db: &D1Database, rows: Vec<ProjectRow>) -> Result<Vec<
             let languages = serde_json::from_str::<BTreeMap<String, i64>>(&r.languages_json)
                 .unwrap_or_default();
             let topics = serde_json::from_str::<Vec<String>>(&r.topics_json).unwrap_or_default();
-            let technologies = tech_map.remove(&r.id).unwrap_or_default();
+            let mut technologies = tech_map.remove(&r.id).unwrap_or_default();
+            let primary_slug = r
+                .primary_language
+                .as_deref()
+                .and_then(code_museum_domain::normalize_tech_slug);
+            technologies.sort_by_key(|t| {
+                if primary_slug == Some(t.slug.as_str()) {
+                    0
+                } else if t.category == "language" {
+                    1
+                } else if t.category == "framework" {
+                    2
+                } else {
+                    3
+                }
+            });
             let collection_ids = col_map.remove(&r.id).unwrap_or_default();
 
             ProjectDto {

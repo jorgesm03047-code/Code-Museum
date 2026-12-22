@@ -233,6 +233,7 @@ function rasterizeSvgToTexture(svgText, accentHex) {
       const texture = new THREE.CanvasTexture(canvas);
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 4;
+      texture.userData = { cached: true };
       resolve(texture);
     };
     img.onerror = () => {

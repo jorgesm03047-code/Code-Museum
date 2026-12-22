@@ -10,7 +10,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
-use web_sys::CustomEvent;
+use web_sys::{CustomEvent, KeyboardEvent};
 
 use crate::api;
 use crate::bridge;
@@ -87,6 +87,25 @@ pub fn App() -> impl IntoView {
                 closure.as_ref().unchecked_ref(),
             );
             closure.forget();
+
+            let esc_closure = Closure::<dyn FnMut(KeyboardEvent)>::new(move |ev: KeyboardEvent| {
+                if ev.key() == "Escape" {
+                    if show_import_modal.get_untracked() {
+                        show_import_modal.set(false);
+                    } else if show_editor_modal.get_untracked() {
+                        show_editor_modal.set(false);
+                    } else if selected_exhibit_id.get_untracked().is_some() {
+                        selected_exhibit_id.set(None);
+                        bridge::update_browser_url("/");
+                        if view_mode.get_untracked() == ViewMode::Museum3D {
+                            bridge::call_bridge_void("resetCamera");
+                        }
+                    }
+                }
+            });
+            let _ = window
+                .add_event_listener_with_callback("keydown", esc_closure.as_ref().unchecked_ref());
+            esc_closure.forget();
         }
     });
 
@@ -761,9 +780,23 @@ pub fn App() -> impl IntoView {
             let repo_url = project.repository_url.clone();
             let homepage_url = project.homepage_url.clone();
 
+            let total_lang_bytes: i64 = project.languages.values().copied().sum();
+            let mut sorted_langs: Vec<(String, i64)> = project
+                .languages
+                .iter()
+                .map(|(k, v)| (k.clone(), *v))
+                .collect();
+            sorted_langs.sort_by(|a, b| b.1.cmp(&a.1));
+
             view! {
-                <div class="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Exhibit Plaque">
-                    <aside class="plaque-drawer">
+                <div
+                    class="drawer-backdrop"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Exhibit Plaque"
+                    on:click=move |_| on_close_plaque()
+                >
+                    <aside class="plaque-drawer" on:click=move |ev| ev.stop_propagation()>
                         <div class="plaque-header">
                             <div>
                                 <div class="card-owner">
@@ -811,6 +844,41 @@ pub fn App() -> impl IntoView {
                             }).collect_view()}
                         </div>
 
+                        {(!sorted_langs.is_empty() && total_lang_bytes > 0).then(|| {
+                            let bar_items = sorted_langs.clone();
+                            let legend_items = sorted_langs.clone();
+                            view! {
+                                <div class="lang-breakdown">
+                                    <div class="lang-bar" aria-label="Language distribution">
+                                        {bar_items.into_iter().take(5).enumerate().map(|(idx, (_name, val))| {
+                                            let pct = (val as f64 / total_lang_bytes as f64) * 100.0;
+                                            let colors = ["#C9A86A", "#568BFF", "#9567FF", "#65B891", "#DEA584"];
+                                            let color = colors[idx % colors.len()];
+                                            view! {
+                                                <span style=format!("width:{pct:.1}%;background:{color};")></span>
+                                            }
+                                        }).collect_view()}
+                                    </div>
+                                    <div class="badge-row" style="margin-top:0.45rem;">
+                                        {legend_items.into_iter().take(5).map(|(name, val)| {
+                                            let pct = (val as f64 / total_lang_bytes as f64) * 100.0;
+                                            view! {
+                                                <span class="badge">{format!("{name} {pct:.0}%")}</span>
+                                            }
+                                        }).collect_view()}
+                                    </div>
+                                </div>
+                            }
+                        })}
+
+                        {(!project.topics.is_empty()).then(|| view! {
+                            <div class="badge-row">
+                                {project.topics.iter().take(6).map(|topic| view! {
+                                    <span class="badge badge-gold">{format!("#{topic}")}</span>
+                                }).collect_view()}
+                            </div>
+                        })}
+
                         <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
                             <a class="btn btn-primary" href=repo_url target="_blank" rel="noopener noreferrer">
                                 "Visit GitHub"
@@ -857,7 +925,11 @@ pub fn App() -> impl IntoView {
                         })}
 
                         <div style="font-family:var(--font-mono);font-size:0.74rem;color:var(--text-secondary);">
-                            {format!("Last synced (UTC): {}", project.last_synced_at)}
+                            {format!(
+                                "Branch: {} · Last synced (UTC): {}",
+                                project.default_branch.clone().unwrap_or_else(|| "main".into()),
+                                project.last_synced_at
+                            )}
                         </div>
 
                         {readme_html.map(|html| view! {
@@ -877,8 +949,14 @@ pub fn App() -> impl IntoView {
             let error_msg = RwSignal::new(Option::<String>::None);
 
             view! {
-                <div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Import GitHub Repository">
-                    <div class="modal-card">
+                <div
+                    class="modal-backdrop"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Import GitHub Repository"
+                    on:click=move |_| show_import_modal.set(false)
+                >
+                    <div class="modal-card" on:click=move |ev| ev.stop_propagation()>
                         <div style="display:flex;justify-content:space-between;align-items:center;">
                             <h2 style="font-family:var(--font-serif);margin:0;font-size:1.75rem;">"Import GitHub Repository"</h2>
                             <button class="btn btn-sm btn-ghost" on:click=move |_| show_import_modal.set(false)>"Close"</button>
@@ -989,20 +1067,28 @@ pub fn App() -> impl IntoView {
             let desc_sig = RwSignal::new(current.as_ref().map(|o| o.museum.description.clone()).unwrap_or_default());
             let accent_sig = RwSignal::new(current.as_ref().map(|o| o.museum.accent_color.clone()).unwrap_or_else(|| "#C9A86A".into()));
             let new_col_name = RwSignal::new(String::new());
+            let first_ex = current.as_ref().and_then(|o| o.exhibits.first());
             let edit_exhibit_id = RwSignal::new(
-                current
-                    .as_ref()
-                    .and_then(|o| o.exhibits.first().map(|e| e.id.clone()))
-                    .unwrap_or_default(),
+                first_ex.map(|e| e.id.clone()).unwrap_or_default(),
             );
-            let edit_room = RwSignal::new("main-hall".to_string());
-            let edit_pedestal = RwSignal::new("obsidian".to_string());
-            let edit_featured = RwSignal::new(false);
+            let edit_room = RwSignal::new(
+                first_ex.map(|e| e.room.clone()).unwrap_or_else(|| "main-hall".into()),
+            );
+            let edit_pedestal = RwSignal::new(
+                first_ex.map(|e| e.pedestal_type.clone()).unwrap_or_else(|| "obsidian".into()),
+            );
+            let edit_featured = RwSignal::new(first_ex.map(|e| e.featured).unwrap_or(false));
             let status_msg = RwSignal::new(Option::<String>::None);
 
             view! {
-                <div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Curator Museum Editor">
-                    <div class="modal-card">
+                <div
+                    class="modal-backdrop"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Curator Museum Editor"
+                    on:click=move |_| show_editor_modal.set(false)
+                >
+                    <div class="modal-card" on:click=move |ev| ev.stop_propagation()>
                         <div style="display:flex;justify-content:space-between;align-items:center;">
                             <h2 style="font-family:var(--font-serif);margin:0;font-size:1.75rem;">"Curator Editor"</h2>
                             <button class="btn btn-sm btn-ghost" on:click=move |_| show_editor_modal.set(false)>"Close"</button>
@@ -1105,7 +1191,18 @@ pub fn App() -> impl IntoView {
                                         id="edit-exhibit"
                                         class="select"
                                         prop:value=move || edit_exhibit_id.get()
-                                        on:change=move |ev| edit_exhibit_id.set(event_target_value(&ev))
+                                        on:change=move |ev| {
+                                            let next_id = event_target_value(&ev);
+                                            edit_exhibit_id.set(next_id.clone());
+                                            if let Some(ex) = overview
+                                                .get_untracked()
+                                                .and_then(|o| o.exhibits.into_iter().find(|e| e.id == next_id))
+                                            {
+                                                edit_room.set(ex.room);
+                                                edit_pedestal.set(ex.pedestal_type);
+                                                edit_featured.set(ex.featured);
+                                            }
+                                        }
                                     >
                                         {move || overview.get().map(|o| {
                                             o.exhibits.into_iter().map(|ex| view! {
