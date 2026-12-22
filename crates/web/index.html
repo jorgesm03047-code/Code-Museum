@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Code Museum — A Museum of Code</title>
+  <meta name="description" content="An interactive 3D digital museum where GitHub repositories become curated architectural exhibitions." />
+  <link rel="icon" type="image/svg+xml" href="/assets/brand/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link data-trunk rel="css" href="styles/main.css" />
+  <link data-trunk rel="copy-dir" href="public/assets" />
+  <link data-trunk rel="copy-dir" href="public/graphics" />
+  <link data-trunk rel="rust" data-wasm-opt="0" />
+</head>
+<body>
+  <noscript>
+    <div style="padding:2rem;color:#F1EEE8;background:#101114;font-family:sans-serif;">
+      <h1>Code Museum</h1>
+      <p>JavaScript and WebAssembly are required to launch the interactive museum.</p>
+    </div>
+  </noscript>
+  <script>
+    // Lazy loader helper invoked by the Rust/WASM frontend only when 3D mode is active.
+    window.__loadCodeMuseum3D = function() {
+      if (window.CodeMuseum3D) return Promise.resolve(window.CodeMuseum3D);
+      if (window.__cm3dPromise) return window.__cm3dPromise;
+      window.__cm3dPromise = import('/graphics/code-museum-3d.js').then(function() {
+        return window.CodeMuseum3D;
+      });
+      return window.__cm3dPromise;
+    };
+  </script>
+</body>
+</html>

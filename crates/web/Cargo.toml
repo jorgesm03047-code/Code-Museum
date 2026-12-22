@@ -1,0 +1,34 @@
+[package]
+name = "code-museum-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+leptos = { version = "0.8.23", features = ["csr"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "Window",
+    "Document",
+    "Element",
+    "HtmlElement",
+    "HtmlInputElement",
+    "HtmlSelectElement",
+    "Location",
+    "History",
+    "Navigator",
+    "Clipboard",
+    "CustomEvent",
+    "EventTarget",
+    "Headers",
+    "Request",
+    "RequestInit",
+    "RequestMode",
+    "Response",
+] }
+serde.workspace = true
+serde_json.workspace = true
+code-museum-domain.workspace = true
+code-museum-shared.workspace = true
