@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 56" fill="none" role="img" aria-label="Code Museum">
+  <g transform="translate(2, 2) scale(0.82)">
+    <rect x="6" y="50" width="52" height="5" rx="1.5" fill="#C9A86A"/>
+    <rect x="10" y="45" width="44" height="3.5" rx="1" fill="#F1EEE8" fill-opacity="0.88"/>
+    <path d="M12 19L32 9L52 19V22H12V19Z" fill="#F1EEE8"/>
+    <rect x="14" y="24" width="4.5" height="19" rx="1" fill="#F1EEE8" fill-opacity="0.9"/>
+    <rect x="45.5" y="24" width="4.5" height="19" rx="1" fill="#F1EEE8" fill-opacity="0.9"/>
+    <path d="M27.5 28L22.5 33.5L27.5 39" stroke="#C9A86A" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M36.5 28L41.5 33.5L36.5 39" stroke="#C9A86A" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="33.5" y1="26.5" x2="30.5" y2="40.5" stroke="#568BFF" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+  <text x="66" y="31" fill="#F1EEE8" font-family="Georgia, 'Playfair Display', serif" font-size="22" font-weight="600" letter-spacing="1.2">CODE MUSEUM</text>
+  <text x="67" y="45" fill="#A7A9B3" font-family="Inter, system-ui, sans-serif" font-size="9.5" letter-spacing="2.4">A MUSEUM OF CODE</text>
+</svg>

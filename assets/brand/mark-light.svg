@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Code Museum emblem light">
+  <rect x="6" y="50" width="52" height="5" rx="1.5" fill="#9E7B3B"/>
+  <rect x="10" y="45" width="44" height="3.5" rx="1" fill="#101114" fill-opacity="0.85"/>
+  <path d="M12 19L32 9L52 19V22H12V19Z" fill="#101114"/>
+  <rect x="14" y="24" width="4.5" height="19" rx="1" fill="#101114" fill-opacity="0.88"/>
+  <rect x="45.5" y="24" width="4.5" height="19" rx="1" fill="#101114" fill-opacity="0.88"/>
+  <path d="M27.5 28L22.5 33.5L27.5 39" stroke="#9E7B3B" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M36.5 28L41.5 33.5L36.5 39" stroke="#9E7B3B" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="33.5" y1="26.5" x2="30.5" y2="40.5" stroke="#3662D9" stroke-width="2.2" stroke-linecap="round"/>
+</svg>
