@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { CameraController } from '../controls/cameraController.js';
 import {
   buildOfficialLogoObject,
+  createCodeCardTexture,
+  createFloorTexture,
   createPlaqueTexture,
   createRoomSignTexture,
 } from '../loaders/assetLoader.js';
@@ -91,16 +93,36 @@ export class MuseumScene {
   }
 
   _createSharedMaterials() {
+    const floorTex = createFloorTexture();
     return {
       floor: new THREE.MeshStandardMaterial({
-        color: 0x15171d,
-        roughness: 0.34,
-        metalness: 0.22,
+        map: floorTex,
+        color: 0xffffff,
+        roughness: 0.24,
+        metalness: 0.28,
+      }),
+      ceiling: new THREE.MeshStandardMaterial({
+        color: 0x111319,
+        roughness: 0.9,
+        metalness: 0.1,
+      }),
+      skylight: new THREE.MeshBasicMaterial({
+        color: 0xffe9c7,
+        transparent: true,
+        opacity: 0.18,
+      }),
+      lightBeam: new THREE.MeshBasicMaterial({
+        color: 0xfff0d4,
+        transparent: true,
+        opacity: 0.045,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
       }),
       wall: new THREE.MeshStandardMaterial({
-        color: 0x1a1c22,
-        roughness: 0.82,
-        metalness: 0.08,
+        color: 0x181a21,
+        roughness: 0.78,
+        metalness: 0.1,
       }),
       column: new THREE.MeshStandardMaterial({
         color: 0x222630,
@@ -193,19 +215,68 @@ export class MuseumScene {
     const { width, depth } = bounds;
     const wallHeight = 7.4;
 
-    // Polished architectural floor
+    // Polished architectural stone floor
     const floorGeo = new THREE.PlaneGeometry(width, depth);
     const floor = new THREE.Mesh(floorGeo, this.sharedMaterials.floor);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.roomGroup.add(floor);
 
-    // Subtle brass architectural floor inlay grid
-    const grid = new THREE.GridHelper(Math.max(width, depth), 14, 0x2f3340, 0x1c1f27);
-    grid.position.y = 0.008;
-    grid.material.opacity = 0.55;
-    grid.material.transparent = true;
-    this.roomGroup.add(grid);
+    // Architectural ceiling with recessed skylight atrium
+    const ceiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, depth),
+      this.sharedMaterials.ceiling
+    );
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.y = wallHeight;
+    this.roomGroup.add(ceiling);
+
+    const skylight = new THREE.Mesh(
+      new THREE.PlaneGeometry(width * 0.42, depth * 0.38),
+      this.sharedMaterials.skylight
+    );
+    skylight.rotation.x = Math.PI / 2;
+    skylight.position.set(0, wallHeight - 0.03, -1.0);
+    this.roomGroup.add(skylight);
+
+    // Subtle rotunda brass floor rings guiding the eye to the centerpiece
+    const rotundaRingOuter = new THREE.Mesh(
+      new THREE.RingGeometry(2.65, 2.74, 48),
+      this.sharedMaterials.gold
+    );
+    rotundaRingOuter.rotation.x = -Math.PI / 2;
+    rotundaRingOuter.position.set(0, 0.012, -1.2);
+    const rotundaRingInner = new THREE.Mesh(
+      new THREE.RingGeometry(1.72, 1.77, 48),
+      this.sharedMaterials.gold
+    );
+    rotundaRingInner.rotation.x = -Math.PI / 2;
+    rotundaRingInner.position.set(0, 0.012, -1.2);
+    this.roomGroup.add(rotundaRingOuter, rotundaRingInner);
+
+    // Subtle atmospheric dust motes drifting through the skylight (disabled for reduced motion)
+    if (!this.reducedMotion && this.quality !== 'low') {
+      const moteCount = this.quality === 'high' ? 90 : 48;
+      const positions = new Float32Array(moteCount * 3);
+      for (let i = 0; i < moteCount; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * (width * 0.72);
+        positions[i * 3 + 1] = 0.8 + Math.random() * (wallHeight - 1.4);
+        positions[i * 3 + 2] = (Math.random() - 0.5) * (depth * 0.72);
+      }
+      const moteGeo = new THREE.BufferGeometry();
+      moteGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const moteMat = new THREE.PointsMaterial({
+        color: 0xe6cfa0,
+        size: 0.06,
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false,
+      });
+      this.dustMotes = new THREE.Points(moteGeo, moteMat);
+      this.roomGroup.add(this.dustMotes);
+    } else {
+      this.dustMotes = null;
+    }
 
     // Back wall, left wall, right wall
     const backWall = new THREE.Mesh(
@@ -502,9 +573,31 @@ export class MuseumScene {
         group.add(wireCube);
       }
 
+      // Floating holographic repository code card behind the pedestal
+      const codeTex = createCodeCardTexture(project, accentHex);
+      const codeCard = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.52 * baseScale, 0.95 * baseScale),
+        new THREE.MeshBasicMaterial({
+          map: codeTex,
+          transparent: true,
+          opacity: 0.88,
+          side: THREE.DoubleSide,
+        })
+      );
+      codeCard.position.set(0, 2.38, -0.82 * baseScale);
+      group.add(codeCard);
+
+      // Volumetric gallery light cone descending onto the pedestal
+      if (this.quality !== 'low') {
+        const coneGeo = new THREE.ConeGeometry(1.38 * baseScale, 5.2, 20, 1, true);
+        const cone = new THREE.Mesh(coneGeo, this.sharedMaterials.lightBeam);
+        cone.position.set(0, 4.1, 0);
+        group.add(cone);
+      }
+
       // Official 3D logo anchor above the pedestal
       const logoAnchor = new THREE.Group();
-      logoAnchor.position.set(0, 2.22, 0);
+      logoAnchor.position.set(0, 2.22, 0.08);
       group.add(logoAnchor);
 
       const logoObj = await buildOfficialLogoObject(logoPath, accentHex, this.quality);
@@ -688,12 +781,19 @@ export class MuseumScene {
       const dt = Math.min(this.clock.getDelta(), 0.05);
       this.controls.update(dt);
 
-      // Gentle slow rotation ONLY for the selected or hovered sculpture (respecting reduced motion)
+      // Gentle ambient motion: subtle dust drift + float/rotate on active sculpture
       if (!this.reducedMotion) {
-        const activeId = this.selectedId || this.hoveredId;
-        if (activeId && this.exhibitEntries.has(activeId)) {
-          const entry = this.exhibitEntries.get(activeId);
-          entry.logoAnchor.rotation.y += dt * 0.42;
+        if (this.dustMotes) {
+          this.dustMotes.rotation.y += dt * 0.015;
+        }
+        const t = this.clock.elapsedTime;
+        for (const [id, entry] of this.exhibitEntries.entries()) {
+          const isActive = id === this.selectedId || id === this.hoveredId;
+          const targetY = isActive ? 2.34 : 2.22 + Math.sin(t * 1.4 + entry.worldPos.x) * 0.03;
+          entry.logoAnchor.position.y += (targetY - entry.logoAnchor.position.y) * Math.min(1, dt * 6);
+          if (isActive) {
+            entry.logoAnchor.rotation.y += dt * 0.55;
+          }
         }
       }
 

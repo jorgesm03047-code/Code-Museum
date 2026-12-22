@@ -10,6 +10,7 @@ pub use tech::{
     TechSpec,
 };
 pub use validation::{
-    parse_github_url, validate_collection_name, validate_museum_description, validate_museum_name,
-    validate_safe_external_url, ParsedGithubRepo,
+    is_valid_github_owner, parse_github_url, validate_collection_name, validate_museum_description,
+    validate_museum_name, validate_repo_relative_path, validate_safe_external_url,
+    ParsedGithubRepo,
 };

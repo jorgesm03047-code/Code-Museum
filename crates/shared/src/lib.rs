@@ -154,3 +154,45 @@ pub struct ProjectFilterQuery {
     pub collection_id: Option<String>,
     pub sort: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ImportProfileResponse {
+    pub museum_id: String,
+    pub username: String,
+    pub share_path: String,
+    pub imported_count: usize,
+    pub overview: MuseumOverviewResponse,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RepoFileEntryDto {
+    pub name: String,
+    pub path: String,
+    pub entry_type: String,
+    pub size: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RepoCommitDto {
+    pub sha: String,
+    pub message: String,
+    pub author: String,
+    pub date: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RepoTreeResponse {
+    pub path: String,
+    pub entries: Vec<RepoFileEntryDto>,
+    pub commits: Vec<RepoCommitDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RepoFileContentResponse {
+    pub path: String,
+    pub name: String,
+    pub size: i64,
+    pub content: String,
+    pub truncated: bool,
+}

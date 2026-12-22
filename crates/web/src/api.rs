@@ -1,7 +1,7 @@
 use code_museum_shared::{
-    ApiErrorResponse, CollectionDto, CreateCollectionRequest, ExhibitDto, ImportProjectRequest,
-    ImportProjectResponse, MuseumDto, MuseumOverviewResponse, UpdateExhibitRequest,
-    UpdateMuseumRequest,
+    ApiErrorResponse, CollectionDto, CreateCollectionRequest, ExhibitDto, ImportProfileResponse,
+    ImportProjectRequest, ImportProjectResponse, MuseumDto, MuseumOverviewResponse,
+    RepoFileContentResponse, RepoTreeResponse, UpdateExhibitRequest, UpdateMuseumRequest,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -56,6 +56,38 @@ pub async fn create_collection(
     admin_token: &str,
 ) -> Result<CollectionDto, String> {
     send_json("POST", "/api/v1/collections", req, Some(admin_token)).await
+}
+
+pub async fn import_github_profile(username: &str) -> Result<ImportProfileResponse, String> {
+    send_empty(
+        "POST",
+        &format!("/api/v1/profiles/{}/import", username.trim()),
+        None,
+    )
+    .await
+}
+
+pub async fn fetch_project_tree(project_id: &str, path: &str) -> Result<RepoTreeResponse, String> {
+    let url = if path.is_empty() {
+        format!("/api/v1/projects/{project_id}/tree")
+    } else {
+        format!(
+            "/api/v1/projects/{project_id}/tree?path={}",
+            js_sys::encode_uri_component(path)
+        )
+    };
+    get_json(&url).await
+}
+
+pub async fn fetch_project_file(
+    project_id: &str,
+    path: &str,
+) -> Result<RepoFileContentResponse, String> {
+    let url = format!(
+        "/api/v1/projects/{project_id}/file?path={}",
+        js_sys::encode_uri_component(path)
+    );
+    get_json(&url).await
 }
 
 async fn get_json<T: DeserializeOwned>(url: &str) -> Result<T, String> {

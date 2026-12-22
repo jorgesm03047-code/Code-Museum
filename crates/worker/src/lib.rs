@@ -4,18 +4,21 @@ mod github;
 
 use chrono::Utc;
 use code_museum_domain::{
-    parse_github_url, validate_collection_name, validate_museum_description, validate_museum_name,
-    PedestalType, RoomKind, ThemePreset,
+    is_valid_github_owner, parse_github_url, validate_collection_name, validate_museum_description,
+    validate_museum_name, validate_repo_relative_path, PedestalType, RoomKind, ThemePreset,
 };
 use code_museum_shared::{
-    AddProjectToCollectionRequest, CreateCollectionRequest, HealthResponse, ImportProjectRequest,
-    ImportProjectResponse, MuseumOverviewResponse, ProjectFilterQuery, UpdateCollectionRequest,
-    UpdateExhibitRequest, UpdateMuseumRequest,
+    AddProjectToCollectionRequest, CreateCollectionRequest, HealthResponse, ImportProfileResponse,
+    ImportProjectRequest, ImportProjectResponse, MuseumOverviewResponse, ProjectFilterQuery,
+    RepoTreeResponse, UpdateCollectionRequest, UpdateExhibitRequest, UpdateMuseumRequest,
 };
 use worker::*;
 
 use crate::auth::{is_admin_editing_enabled, json_error, require_admin_auth};
-use crate::github::{fetch_public_repository, GithubFetchError};
+use crate::github::{
+    fetch_public_profile_repos, fetch_public_repository, fetch_repo_file_content,
+    fetch_repo_tree_and_commits, GithubFetchError,
+};
 
 const ALLOWED_ACCENTS: &[&str] = &["#C9A86A", "#568BFF", "#9567FF", "#65B891", "#DEA584"];
 
@@ -32,6 +35,9 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             .post_async("/api/v1/projects/import", handle_import_project)
             .get_async("/api/v1/projects/:id", handle_get_project)
             .post_async("/api/v1/projects/:id/sync", handle_sync_project)
+            .get_async("/api/v1/projects/:id/tree", handle_project_tree)
+            .get_async("/api/v1/projects/:id/file", handle_project_file)
+            .post_async("/api/v1/profiles/:username/import", handle_import_profile)
             .get_async("/api/v1/museums/:id", handle_get_museum)
             .patch_async("/api/v1/museums/:id", handle_update_museum)
             .get_async("/api/v1/museums/:id/exhibits", handle_list_exhibits)
@@ -364,6 +370,176 @@ async fn handle_sync_project(_req: Request, ctx: RouteContext<()>) -> Result<Res
         exhibit,
         created: false,
     })
+}
+
+async fn handle_import_profile(_req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let username = match ctx.param("username") {
+        Some(u) if is_valid_github_owner(u) => u.clone(),
+        _ => {
+            return Ok(json_error(
+                400,
+                "INVALID_GITHUB_USERNAME",
+                "Please provide a valid GitHub username.",
+            ));
+        }
+    };
+
+    let fetched = match fetch_public_profile_repos(&username, &ctx.env).await {
+        Ok(p) => p,
+        Err(GithubFetchError::NotFound) => {
+            return Ok(json_error(
+                404,
+                "GITHUB_USER_NOT_FOUND",
+                "Public GitHub user not found.",
+            ));
+        }
+        Err(GithubFetchError::RateLimited) => {
+            return Ok(json_error(
+                429,
+                "GITHUB_RATE_LIMITED",
+                "GitHub API rate limit reached.",
+            ));
+        }
+        Err(GithubFetchError::Upstream(msg)) => {
+            return Ok(json_error(502, "GITHUB_UPSTREAM_ERROR", &msg));
+        }
+    };
+
+    let db = ctx.env.d1("DB")?;
+    let museum_id = format!("u-{}", fetched.login.to_ascii_lowercase());
+    let museum_title = format!("{} — Code Museum", fetched.display_name);
+    db::ensure_profile_museum(&db, &museum_id, &museum_title, &fetched.bio, &fetched.login).await?;
+
+    let pedestals = [
+        PedestalType::BrushedBronze,
+        PedestalType::GlassVitrine,
+        PedestalType::Obsidian,
+        PedestalType::Marble,
+    ];
+    let mut imported_count = 0usize;
+    for (idx, repo) in fetched.repos.iter().enumerate() {
+        let room = if idx < 4 {
+            Some(RoomKind::MainHall)
+        } else {
+            None
+        };
+        let pedestal = Some(pedestals[idx % pedestals.len()]);
+        if db::upsert_github_project(&db, &museum_id, repo, room, pedestal, None)
+            .await
+            .is_ok()
+        {
+            imported_count += 1;
+        }
+    }
+
+    let admin_enabled = is_admin_editing_enabled(&ctx.env);
+    let museum = db::get_museum(&db, &museum_id, admin_enabled)
+        .await?
+        .ok_or_else(|| Error::RustError("Profile museum missing".into()))?;
+    let exhibits = db::list_exhibits(&db, &museum_id).await?;
+    let collections = db::list_collections(&db, &museum_id).await?;
+    let technologies = db::list_technologies(&db).await?;
+
+    Response::from_json(&ImportProfileResponse {
+        museum_id,
+        username: fetched.login.clone(),
+        share_path: format!("/u/{}", fetched.login),
+        imported_count,
+        overview: MuseumOverviewResponse {
+            museum,
+            exhibits,
+            collections,
+            technologies,
+        },
+    })
+}
+
+async fn handle_project_tree(req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let project_id = match ctx.param("id") {
+        Some(id) => id.clone(),
+        None => return Ok(json_error(400, "MISSING_ID", "Missing project ID")),
+    };
+    let url = req.url()?;
+    let raw_path = url
+        .query_pairs()
+        .find(|(k, _)| k == "path")
+        .map(|(_, v)| v.into_owned())
+        .unwrap_or_default();
+
+    let rel_path = match validate_repo_relative_path(&raw_path) {
+        Ok(p) => p,
+        Err(e) => return Ok(json_error(400, "INVALID_PATH", &e.to_string())),
+    };
+
+    let db = ctx.env.d1("DB")?;
+    let Some(project) = db::get_project_by_id(&db, &project_id).await? else {
+        return Ok(json_error(404, "PROJECT_NOT_FOUND", "Project not found"));
+    };
+    let parsed = match parse_github_url(&project.repository_url) {
+        Ok(p) => p,
+        Err(e) => return Ok(json_error(400, "INVALID_GITHUB_URL", &e.to_string())),
+    };
+
+    match fetch_repo_tree_and_commits(&parsed, &rel_path, &ctx.env).await {
+        Ok((entries, commits)) => Response::from_json(&RepoTreeResponse {
+            path: rel_path,
+            entries,
+            commits,
+        }),
+        Err(GithubFetchError::NotFound) => Ok(json_error(
+            404,
+            "PATH_NOT_FOUND",
+            "Repository path not found on GitHub.",
+        )),
+        Err(GithubFetchError::RateLimited) => Ok(json_error(
+            429,
+            "GITHUB_RATE_LIMITED",
+            "GitHub API rate limit reached.",
+        )),
+        Err(GithubFetchError::Upstream(msg)) => Ok(json_error(502, "GITHUB_UPSTREAM_ERROR", &msg)),
+    }
+}
+
+async fn handle_project_file(req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let project_id = match ctx.param("id") {
+        Some(id) => id.clone(),
+        None => return Ok(json_error(400, "MISSING_ID", "Missing project ID")),
+    };
+    let url = req.url()?;
+    let raw_path = url
+        .query_pairs()
+        .find(|(k, _)| k == "path")
+        .map(|(_, v)| v.into_owned())
+        .unwrap_or_default();
+
+    let rel_path = match validate_repo_relative_path(&raw_path) {
+        Ok(p) if !p.is_empty() => p,
+        _ => return Ok(json_error(400, "INVALID_PATH", "File path is required")),
+    };
+
+    let db = ctx.env.d1("DB")?;
+    let Some(project) = db::get_project_by_id(&db, &project_id).await? else {
+        return Ok(json_error(404, "PROJECT_NOT_FOUND", "Project not found"));
+    };
+    let parsed = match parse_github_url(&project.repository_url) {
+        Ok(p) => p,
+        Err(e) => return Ok(json_error(400, "INVALID_GITHUB_URL", &e.to_string())),
+    };
+
+    match fetch_repo_file_content(&parsed, &rel_path, &ctx.env).await {
+        Ok(file) => Response::from_json(&file),
+        Err(GithubFetchError::NotFound) => Ok(json_error(
+            404,
+            "FILE_NOT_FOUND",
+            "File not found on GitHub.",
+        )),
+        Err(GithubFetchError::RateLimited) => Ok(json_error(
+            429,
+            "GITHUB_RATE_LIMITED",
+            "GitHub API rate limit reached.",
+        )),
+        Err(GithubFetchError::Upstream(msg)) => Ok(json_error(502, "GITHUB_UPSTREAM_ERROR", &msg)),
+    }
 }
 
 async fn handle_list_collections(_req: Request, ctx: RouteContext<()>) -> Result<Response> {

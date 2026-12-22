@@ -142,6 +142,27 @@ pub fn read_initial_exhibit_from_url() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+pub fn read_initial_profile_from_url() -> Option<String> {
+    let window = web_sys::window()?;
+    let path = window.location().pathname().ok()?;
+    path.strip_prefix("/u/")
+        .map(|s| s.trim_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+}
+
+pub fn copy_text_to_clipboard(text: &str) {
+    if let Some(window) = web_sys::window() {
+        let clipboard = window.navigator().clipboard();
+        let _ = clipboard.write_text(text);
+    }
+}
+
+pub fn current_origin() -> String {
+    web_sys::window()
+        .and_then(|w| w.location().origin().ok())
+        .unwrap_or_default()
+}
+
 pub fn update_browser_url(path: &str) {
     if let Some(window) = web_sys::window() {
         if let Ok(history) = window.history() {

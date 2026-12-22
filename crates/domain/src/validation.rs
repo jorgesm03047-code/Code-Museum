@@ -82,7 +82,7 @@ pub fn parse_github_url(raw: &str) -> Result<ParsedGithubRepo, DomainError> {
     })
 }
 
-fn is_valid_github_owner(owner: &str) -> bool {
+pub fn is_valid_github_owner(owner: &str) -> bool {
     if owner.is_empty() || owner.len() > 39 {
         return false;
     }
@@ -92,6 +92,24 @@ fn is_valid_github_owner(owner: &str) -> bool {
     owner
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// Validates a relative repository file path for safe GitHub Contents API lookups.
+pub fn validate_repo_relative_path(raw: &str) -> Result<String, DomainError> {
+    let trimmed = raw.trim().trim_start_matches('/').trim_end_matches('/');
+    if trimmed.len() > 300 {
+        return Err(DomainError::Validation(
+            "Path exceeds maximum length".into(),
+        ));
+    }
+    if trimmed.contains("..")
+        || trimmed.contains('\\')
+        || trimmed.contains('?')
+        || trimmed.contains('#')
+    {
+        return Err(DomainError::Validation("Invalid repository path".into()));
+    }
+    Ok(trimmed.to_string())
 }
 
 fn is_valid_github_repo(repo: &str) -> bool {

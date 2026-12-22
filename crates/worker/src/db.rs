@@ -124,6 +124,32 @@ pub async fn get_museum(
     }))
 }
 
+pub async fn ensure_profile_museum(
+    db: &D1Database,
+    museum_id: &str,
+    name: &str,
+    description: &str,
+    owner_id: &str,
+) -> Result<()> {
+    let now = Utc::now().to_rfc3339();
+    db.prepare(
+        "INSERT INTO museums (id, name, description, theme, accent_color, owner_id, created_at, updated_at) \
+         VALUES (?1, ?2, ?3, 'obsidian-gallery', '#C9A86A', ?4, ?5, ?6) \
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, updated_at = excluded.updated_at",
+    )
+    .bind(&[
+        JsValue::from_str(museum_id),
+        JsValue::from_str(name),
+        JsValue::from_str(description),
+        JsValue::from_str(owner_id),
+        JsValue::from_str(&now),
+        JsValue::from_str(&now),
+    ])?
+    .run()
+    .await?;
+    Ok(())
+}
+
 pub async fn update_museum(
     db: &D1Database,
     museum_id: &str,

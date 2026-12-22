@@ -347,3 +347,116 @@ export function clearAssetCaches() {
   }
   textureCache.clear();
 }
+
+/**
+ * Generates a subtle architectural terrazzo/stone tile texture for the gallery floor.
+ */
+export function createFloorTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#13151b';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle marble grain variation
+  for (let i = 0; i < 650; i++) {
+    const x = (i * 73) % size;
+    const y = (i * 137) % size;
+    const r = 1 + (i % 3);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.018)' : 'rgba(201,168,106,0.014)';
+    ctx.fillRect(x, y, r * 3, r);
+  }
+
+  // Architectural stone slab joints
+  ctx.strokeStyle = 'rgba(201, 168, 106, 0.11)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(1, 1, size - 2, size - 2);
+  ctx.strokeStyle = 'rgba(241, 238, 232, 0.05)';
+  ctx.beginPath();
+  ctx.moveTo(size / 2, 0);
+  ctx.lineTo(size / 2, size);
+  ctx.moveTo(0, size / 2);
+  ctx.lineTo(size, size / 2);
+  ctx.stroke();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(8, 8);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+/**
+ * Generates a glowing holographic repository code card mounted behind each pedestal.
+ */
+export function createCodeCardTexture(project, accentHex = '#C9A86A') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d');
+
+  // Deep translucent glass card
+  ctx.fillStyle = '#0d0f14';
+  ctx.fillRect(0, 0, 512, 320);
+
+  // Header bar
+  ctx.fillStyle = '#161922';
+  ctx.fillRect(0, 0, 512, 48);
+
+  // Window dots
+  ['#C9A86A', '#568BFF', '#65B891'].forEach((c, i) => {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.arc(24 + i * 18, 24, 5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.fillStyle = '#A7A9B3';
+  ctx.font = '500 15px "IBM Plex Mono", monospace';
+  ctx.fillText(`${project.owner}/${project.name}`.slice(0, 34), 86, 29);
+
+  // Gold accent border
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(4, 4, 504, 312);
+
+  // Stylized repository metadata as code
+  const lang = project.primary_language || 'Software';
+  const branch = project.default_branch || 'main';
+  const license = project.license || 'Public';
+  const lines = [
+    [`exhibit `, `"${project.name.slice(0, 22)}"`, ` {`],
+    [`  owner:    `, `"@${project.owner.slice(0, 20)}"`, `,`],
+    [`  language: `, `"${lang}"`, `,`],
+    [`  branch:   `, `"${branch}"`, `,`],
+    [`  stars:    `, `${project.stars}`, `,`],
+    [`  forks:    `, `${project.forks}`, `,`],
+    [`  license:  `, `"${license.slice(0, 18)}"`, `,`],
+    [`}`, ``, ``],
+  ];
+
+  ctx.font = '400 17px "IBM Plex Mono", monospace';
+  lines.forEach(([k, v, tail], idx) => {
+    const y = 86 + idx * 27;
+    ctx.fillStyle = '#525766';
+    ctx.fillText(String(idx + 1).padStart(2, '0'), 18, y);
+    ctx.fillStyle = '#A7A9B3';
+    ctx.fillText(k, 52, y);
+    const kw = ctx.measureText(k).width;
+    ctx.fillStyle = idx === 0 ? '#F1EEE8' : idx === 4 || idx === 5 ? '#65B891' : accentHex;
+    ctx.fillText(v, 52 + kw, y);
+    const vw = ctx.measureText(v).width;
+    ctx.fillStyle = '#A7A9B3';
+    ctx.fillText(tail, 52 + kw + vw, y);
+  });
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
