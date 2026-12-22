@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run unit tests (domain & shared)
+        run: cargo test -p code-museum-domain -p code-museum-shared
+
+      - name: Run Clippy on domain & shared
+        run: cargo clippy -p code-museum-domain -p code-museum-shared --all-targets -- -D warnings
+
+      - name: Build 3D graphics bundle
+        run: npm run build:graphics
+
+      - name: Install Trunk and worker-build
+        run: |
+          cargo install --locked trunk
+          cargo install --locked worker-build
+
+      - name: Build Leptos WebAssembly frontend
+        run: npm run build:web
+
+      - name: Build Cloudflare Worker
+        run: npm run build:worker

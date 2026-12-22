@@ -1,0 +1,28 @@
+name = "code-museum"
+main = "crates/worker/build/index.js"
+compatibility_date = "2026-12-22"
+
+[build]
+command = "cd crates/worker && worker-build --release"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/health"]
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "code-museum-db"
+database_id = "8bc3b538-7ce0-4af8-adfd-e93b841d6afe"
+migrations_dir = "migrations"
+
+[vars]
+ENVIRONMENT = "production"
+MUSEUM_DEFAULT_ID = "default"
